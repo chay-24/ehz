@@ -83,9 +83,10 @@ You must already be logged in via `oc login` to each cluster URL.
 | `ehz get topics` | List topics with partition & replication counts |
 | `ehz get brokers` | List Kafka clusters and broker pods in the active namespace |
 | `ehz get groups` | List consumer groups and their state |
+| `ehz get groups -t <topic>` | List the consumer groups reading a topic, with their lag on it |
 | `ehz get envs` | Show configured environments |
 | `ehz describe topic <name>` | Per-partition offsets, replicas, ISR, config |
-| `ehz describe group <name>` | Per-partition committed offsets and lag |
+| `ehz describe group <name>` | Per-partition committed offsets, lag, and which member owns each partition (add `-t <topic>` for one topic) |
 | `ehz tree [cluster]` | Strimzi resource dependency tree |
 | `ehz consume topic <name>` | Stream messages from a topic |
 | `ehz find topic <name> -w <expr>` | Scan from beginning for the first matching message |
