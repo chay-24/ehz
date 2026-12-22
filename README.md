@@ -1,3 +1,7 @@
+<div align="center">
+
+<img src="assets/logo.svg" alt="ehz logo" width="160">
+
 # event-horizon - Strimzi Kafka CLI for OpenShift
 
 [![CI](https://github.com/chay-24/ehz/actions/workflows/ci.yml/badge.svg)](https://github.com/chay-24/ehz/actions/workflows/ci.yml)
@@ -7,9 +11,11 @@
 [![Go Version](https://img.shields.io/github/go-mod/go-version/chay-24/ehz)](go.mod)
 [![GitHub stars](https://img.shields.io/github/stars/chay-24/ehz?style=social)](https://github.com/chay-24/ehz/stargazers)
 
-> *Where events become observable!*
+*Where events become observable!*
 
 `ehz` is the CLI for inspecting Strimzi Kafka messages. Tail topics, search for a specific message, and list topics.
+
+</div>
 
 ## Install
 
