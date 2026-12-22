@@ -28,7 +28,7 @@ jobs:
       # 'go vet' step.
       - uses: golangci/golangci-lint-action@v8
         with:
-          version: v2.12.2
+          version: v2.16.0
 
       - name: format
         run: golangci-lint fmt --diff
