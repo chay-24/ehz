@@ -9,10 +9,10 @@ import (
 )
 
 // PortForward starts an 'oc port-forward' subprocess tunneling remotePort on
-// the given service to a random local port. It blocks until the local port is
+// target (a "svc/<name>" or "pod/<name>" reference) to a random local port. It blocks until the local port is
 // accepting connections (or the timeout is exceeded), then returns the local
 // port and a cancel function that kills the subprocess.
-func PortForward(ctx context.Context, cluster, namespace, service string, remotePort int) (localPort int, cancel func(), err error) {
+func PortForward(ctx context.Context, cluster, namespace, target string, remotePort int) (localPort int, cancel func(), err error) {
 	localPort, err = freePort()
 	if err != nil {
 		return 0, nil, fmt.Errorf("finding free port: %w", err)
@@ -22,20 +22,20 @@ func PortForward(ctx context.Context, cluster, namespace, service string, remote
 		"--server=" + cluster,
 		"--namespace=" + namespace,
 		"port-forward",
-		"svc/" + service,
+		target,
 		fmt.Sprintf("%d:%d", localPort, remotePort),
 	}
 
 	cmd := exec.CommandContext(ctx, "oc", args...)
 	if err := cmd.Start(); err != nil {
-		return 0, nil, fmt.Errorf("starting port-forward to %s: %w", service, err)
+		return 0, nil, fmt.Errorf("starting port-forward to %s: %w", target, err)
 	}
 
 	cancel = func() { _ = cmd.Process.Kill() }
 
 	if err := waitForPort(localPort, 15*time.Second); err != nil {
 		cancel()
-		return 0, nil, fmt.Errorf("port-forward to %s did not become ready: %w", service, err)
+		return 0, nil, fmt.Errorf("port-forward to %s did not become ready: %w", target, err)
 	}
 
 	return localPort, cancel, nil

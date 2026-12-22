@@ -12,14 +12,23 @@ import (
 	"github.com/twmb/franz-go/pkg/kgo"
 )
 
-// tunnelDialer returns a kgo.Opt that forces every broker connection
-// regardless of the advertised internal hostname in Kafka metadata — through
-// tunnelAddr (127.0.0.1:<localPort>). Required when reaching Kafka via
-// 'oc port-forward' from outside the cluster.
-func tunnelDialer(tunnelAddr string) kgo.Opt {
+// Resolver maps a broker address as Kafka advertises it (the seed address, or
+// a host:port from cluster metadata) to the local tunnel address to dial.
+type Resolver func(ctx context.Context, addr string) (string, error)
+
+// tunnelDialer returns a kgo.Opt that sends every broker connection through
+// the local tunnel resolve picks for that broker. Required when reaching Kafka
+// via 'oc port-forward' from outside the cluster, where the advertised
+// in-cluster hostnames do not resolve.
+func tunnelDialer(resolve Resolver) kgo.Opt {
 	d := &net.Dialer{Timeout: 10 * time.Second}
-	return kgo.Dialer(func(ctx context.Context, network, _ string) (net.Conn, error) {
-		return d.DialContext(ctx, network, tunnelAddr)
+	return kgo.Dialer(func(ctx context.Context, network, addr string) (net.Conn, error) {
+		local, err := resolve(ctx, addr)
+		if err != nil {
+			return nil, err
+		}
+
+		return d.DialContext(ctx, network, local)
 	})
 }
 
@@ -41,15 +50,14 @@ func readOnlyOpts() []kgo.Opt {
 	}
 }
 
-// NewAdminClient creates a franz-go admin client connected through the
-// port-forward tunnel at addr. All connections are forced through addr
-// regardless of advertised broker hostnames. Read-only — no produce or
+// NewAdminClient creates a franz-go admin client that bootstraps from seed and
+// reaches each broker through the tunnel resolve returns for it. Read-only — no produce or
 // commit operations are possible through this client.
 // The caller must call Close() on the returned *kgo.Client when done.
-func NewAdminClient(addr string) (*kadm.Client, *kgo.Client, error) {
+func NewAdminClient(seed string, resolve Resolver) (*kadm.Client, *kgo.Client, error) {
 	opts := append(readOnlyOpts(),
-		kgo.SeedBrokers(addr),
-		tunnelDialer(addr),
+		kgo.SeedBrokers(seed),
+		tunnelDialer(resolve),
 	)
 
 	cl, err := kgo.NewClient(opts...)
@@ -60,15 +68,16 @@ func NewAdminClient(addr string) (*kadm.Client, *kgo.Client, error) {
 	return kadm.NewClient(cl), cl, nil
 }
 
-// NewConsumerClient creates a franz-go consumer client connected through the
-// port-forward tunnel at addr. Read-only — it never commits offsets or joins
+// NewConsumerClient creates a franz-go consumer client that bootstraps from
+// seed and reaches each broker through the tunnel resolve returns for it.
+// Read-only — it never commits offsets or joins
 // a managed consumer group, so it has zero effect on the cluster's consumer
 // group state.
 // The caller must call Close() on the returned *kgo.Client when done.
-func NewConsumerClient(addr string, opts ...kgo.Opt) (*kgo.Client, error) {
+func NewConsumerClient(seed string, resolve Resolver, opts ...kgo.Opt) (*kgo.Client, error) {
 	base := append(readOnlyOpts(),
-		kgo.SeedBrokers(addr),
-		tunnelDialer(addr),
+		kgo.SeedBrokers(seed),
+		tunnelDialer(resolve),
 	)
 
 	cl, err := kgo.NewClient(append(base, opts...)...)

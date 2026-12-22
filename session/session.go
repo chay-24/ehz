@@ -1,6 +1,7 @@
 // Package session opens a scoped Kafka session for an environment: it resolves
-// the Strimzi cluster, establishes an oc port-forward tunnel, runs admin or
-// consumer operations through it, and tears everything down afterwards.
+// the Strimzi cluster, establishes oc port-forward tunnels to its bootstrap
+// service and broker pods, runs admin or consumer operations through them, and
+// tears everything down afterwards.
 package session
 
 import (
@@ -16,17 +17,16 @@ import (
 	"github.com/chay-24/ehz/openshift"
 )
 
-// WithAdmin resolves the Kafka bootstrap service, establishes a port-forward,
-// creates a kadm admin client, and calls fn. The port-forward is torn down
-// when fn returns.
+// WithAdmin opens the session's tunnels, creates a kadm admin client, and
+// calls fn. The client and tunnels are torn down when fn returns.
 func WithAdmin(ctx context.Context, env *config.Environment, fn func(*kadm.Client) error) error {
-	addr, cancel, err := dial(ctx, env)
+	t, err := openTunnels(ctx, env)
 	if err != nil {
 		return err
 	}
-	defer cancel()
+	defer t.close()
 
-	admin, cl, err := kafka.NewAdminClient(addr)
+	admin, cl, err := kafka.NewAdminClient(t.seed, t.resolve)
 	if err != nil {
 		return err
 	}
@@ -35,40 +35,23 @@ func WithAdmin(ctx context.Context, env *config.Environment, fn func(*kadm.Clien
 	return fn(admin)
 }
 
-// WithConsumer resolves the Kafka bootstrap service, establishes a port-forward,
-// creates a kgo consumer client with the provided options, and calls fn.
-// The port-forward and client are torn down when fn returns.
+// WithConsumer opens the session's tunnels, creates a kgo consumer client with
+// the provided options, and calls fn. The client and tunnels are torn down
+// when fn returns.
 func WithConsumer(ctx context.Context, env *config.Environment, opts []kgo.Opt, fn func(*kgo.Client) error) error {
-	addr, cancel, err := dial(ctx, env)
+	t, err := openTunnels(ctx, env)
 	if err != nil {
 		return err
 	}
-	defer cancel()
+	defer t.close()
 
-	cl, err := kafka.NewConsumerClient(addr, opts...)
+	cl, err := kafka.NewConsumerClient(t.seed, t.resolve, opts...)
 	if err != nil {
 		return err
 	}
 	defer cl.Close()
 
 	return fn(cl)
-}
-
-// dial resolves the bootstrap service name and starts the port-forward.
-func dial(ctx context.Context, env *config.Environment) (addr string, cancel func(), err error) {
-	clusterName, err := resolveKafkaCluster(ctx, env)
-	if err != nil {
-		return "", nil, err
-	}
-
-	service := clusterName + "-kafka-bootstrap"
-
-	localPort, cancel, err := openshift.PortForward(ctx, env.Cluster, env.Namespace, service, 9092)
-	if err != nil {
-		return "", nil, fmt.Errorf("port-forward to %s: %w", service, err)
-	}
-
-	return fmt.Sprintf("127.0.0.1:%d", localPort), cancel, nil
 }
 
 // resolveKafkaCluster returns the Strimzi Kafka CR name for the environment.
